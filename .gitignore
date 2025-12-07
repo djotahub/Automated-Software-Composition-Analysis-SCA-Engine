@@ -1,0 +1,40 @@
+--- Directorios de Salida del Escáner (SCA/DAST) ---
+
+reports/
+logs/
+coverage/
+
+--- Archivos de Entorno y Secretos  ---
+
+.env
+.env.local
+.env.*
+*.key
+*.pem
+*.p12
+secrets.yaml
+config.json
+
+--- Sistema Operativo y Editor ---
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+--- Dependencias y Build ---
+
+node_modules/
+venv/
+env/
+pycache/
+*.pyc
+dist/
+build/
+
+--- Archivos de Prueba Temporales ---
+
+tests/vulnerable/requirements.txt
+tests/clean/requirements.txt

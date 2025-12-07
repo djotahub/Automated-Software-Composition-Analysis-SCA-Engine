@@ -1,0 +1,111 @@
+name: Engine Validation Suite
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Job 1: Análisis Estático del Código (Bash Linting)
+  static-analysis:
+    name: Static Code Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v3
+
+      - name: Run ShellCheck
+        uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: '.'
+          severity: 'warning'
+          format: 'gcc'
+
+  # Job 2: Pruebas Funcionales y de Integración
+  integration-test:
+    name: Functional Integration Test
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v3
+
+      - name: Setup Test Environment
+        id: setup
+        run: |
+          echo "[INFO] Setting up execution permissions..."
+          chmod +x scan-deps.sh
+          
+          echo "[INFO] Creating test fixtures..."
+          mkdir -p tests/vulnerable
+          mkdir -p tests/clean
+          
+          # Fixture: Vulnerable Requirement (Django 2.0 has known critical CVEs)
+          echo "Django==2.0" > tests/vulnerable/requirements.txt
+          
+          # Fixture: Clean Requirement (Empty or safe lib)
+          echo "# No dependencies" > tests/clean/requirements.txt
+
+      # Caso de Prueba 1: Validar que el motor DETECTE vulnerabilidades (Debe retornar Exit Code 1)
+      - name: Test Case: Vulnerability Detection (Positive Control)
+        run: |
+          echo "[TEST] Running scanner against vulnerable target..."
+          cd tests/vulnerable
+          
+          # Ejecutar script desde la ruta relativa
+          ../../scan-deps.sh
+          EXIT_CODE=$?
+          
+          if [ $EXIT_CODE -eq 1 ]; then
+            echo "[PASS] Scanner correctly identified vulnerabilities and halted execution."
+            exit 0
+          else
+            echo "[FAIL] Scanner returned exit code $EXIT_CODE. Expected 1 (Failure due to CVEs)."
+            exit 1
+          fi
+
+      # Caso de Prueba 2: Validar que el motor APRUEBE entornos limpios (Debe retornar Exit Code 0)
+      - name: Test Case: False Positive Check (Negative Control)
+        run: |
+          echo "[TEST] Running scanner against clean target..."
+          cd tests/clean
+          
+          ../../scan-deps.sh
+          EXIT_CODE=$?
+          
+          if [ $EXIT_CODE -eq 0 ]; then
+            echo "[PASS] Scanner correctly validated clean environment."
+            exit 0
+          else
+            echo "[FAIL] Scanner returned exit code $EXIT_CODE. Expected 0 (Success)."
+            exit 1
+          fi
+
+      - name: Validate Artifact Integrity
+        if: always()
+        run: |
+          echo "[INFO] Verifying report generation..."
+          # Verificar en el directorio de la prueba vulnerable donde se ejecutó el script
+          if [ -d "tests/vulnerable/reports" ] && [ "$(ls -A tests/vulnerable/reports)" ]; then
+            echo "[PASS] Audit artifacts generated successfully."
+          else
+            echo "[FAIL] No audit reports found."
+            exit 1
+          fi
+
+      - name: Archive Test Evidences
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: integration-test-reports
+          path: tests/**/reports/
+          retention-days: 7
